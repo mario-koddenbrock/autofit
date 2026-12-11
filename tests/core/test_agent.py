@@ -702,3 +702,19 @@ def test__usage_cost__each_allowed_model__priced() -> None:
     assert set(agent._PRICES) == set(agent.MODELS)
     assert agent._usage_cost("claude-fable-5-2", usage) == 48.0
     assert agent._usage_cost("claude-opus-5-5", usage) == 24.0
+
+
+def test_open_agent_model_is_accepted_only_when_named(monkeypatch):
+    from autofit.core import agent
+
+    monkeypatch.setenv(agent.OPEN_AGENT_ENV, "qwen3.8-27b")
+    assert agent.model_id("qwen3.8-27b") == "qwen3.8-27b"
+    assert agent.model_id("opus") == "claude-opus-5-5"
+    with pytest.raises(ValueError):
+        agent.model_id("gpt-5")
+
+
+def test_open_agent_model_costs_nothing_per_token():
+    from autofit.core import agent
+
+    assert agent._usage_cost("qwen3.8-27b", {"input_tokens": 1000, "output_tokens": 500}) == 0.0

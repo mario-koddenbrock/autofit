@@ -47,6 +47,9 @@ from autofit.prerequisites import resolve_claude_executable
 # the loop needs a strong agent to write experiments worth scoring.
 MODELS = ("claude-opus-5-5", "claude-fable-5-2")
 DEFAULT_MODEL = MODELS[0]
+# Name of a self-hosted agent model that the loop may run on, set in the environment
+# (e.g. qwen3.8-27b behind the local shim). Unset: only MODELS are accepted.
+OPEN_AGENT_ENV = "AUTOFIT_OPEN_AGENT_MODEL"
 # How hard the agent thinks (Claude Code's `--effort`); every model takes each.
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 DEFAULT_EFFORT = "high"
@@ -297,6 +300,10 @@ def model_id(model: str | None) -> str:
     """
     if model is None:
         return DEFAULT_MODEL
+    open_model = os.environ.get(OPEN_AGENT_ENV, "").strip()
+    if open_model and str(model).strip() == open_model:
+        # A self-hosted model behind an Anthropic-compatible endpoint (see tools/qwen_anthropic_shim.py).
+        return open_model
     name = re.sub(r"[\s.]+", "-", str(model).strip().lower())
     name = name.removeprefix("anthropic/").removeprefix("claude-")
     for full in MODELS:
@@ -419,7 +426,9 @@ def _settings(inbox: Path, nonce: str) -> dict:
 
 
 def _usage_cost(model: str, usage: dict) -> float:
-    price = _PRICES[model]
+    price = _PRICES.get(model)
+    if price is None:
+        return 0.0  # a self-hosted model has no per-token price here
     return (
         usage.get("input_tokens", 0) * price["input"]
         + usage.get("output_tokens", 0) * price["output"]
